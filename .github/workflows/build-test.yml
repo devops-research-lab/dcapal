@@ -1,284 +1,210 @@
 name: CI
-
 on:
-  push:
-    branches: ["master", "dev", "rc/**"]
-  pull_request:
-    branches: ["master", "dev", "rc/**"]
-
+  push: null
 env:
   CARGO_TERM_COLOR: always
   DOCKER_REPO: leonardoarcari/dcapal
-
 jobs:
   backend-build-test:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: stable
-          components: clippy, rustfmt
-      - uses: Swatinem/rust-cache@v2
+    - uses: actions/checkout@v4
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        toolchain: stable
+        components: clippy, rustfmt
+    - uses: Swatinem/rust-cache@v2
+    - name: Toolchain info
+      run: 'cargo --version --verbose
 
-      - name: Toolchain info
-        run: |
-          cargo --version --verbose
-          rustc --version
-          cargo clippy --version
+        rustc --version
 
-      - name: Install SeaORM CLI
-        run: cargo install sea-orm-cli
+        cargo clippy --version
 
-      - name: Lint
-        run: |
-          cd dcapal-backend
-          cargo fmt --all -- --check
-          cargo clippy -- -D warnings
+        '
+    - name: Lint
+      run: 'cd dcapal-backend
 
-      - name: Build and Test
-        run: |
-          cd dcapal-backend
-          RUST_LOG=dcapal-backend=debug cargo test -- --nocapture
+        cargo fmt --all -- --check
 
+        cargo clippy -- -D warnings
+
+        '
+    - name: Build and Test
+      run: 'cd dcapal-backend
+
+        RUST_LOG=dcapal-backend=debug cargo test -- --nocapture
+
+        '
   optimizer-build-test:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: stable
-          components: clippy, rustfmt
-      - uses: Swatinem/rust-cache@v2
+    - uses: actions/checkout@v4
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        toolchain: stable
+        components: clippy, rustfmt
+    - uses: Swatinem/rust-cache@v2
+    - name: Install wasm-pack
+      run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
+    - name: Toolchain info
+      run: 'cargo --version --verbose
 
-      - name: Install wasm-pack
-        run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
+        rustc --version
 
-      - name: Toolchain info
-        run: |
-          cargo --version --verbose
-          rustc --version
-          cargo clippy --version
+        cargo clippy --version
 
-      - name: Lint
-        run: |
-          cd dcapal-optimizer-wasm
-          cargo fmt -- --check
-          cargo clippy -- -D warnings
+        '
+    - name: Lint
+      run: 'cd dcapal-optimizer-wasm
 
-      - name: Test
-        run: |
-          cd dcapal-optimizer-wasm
-          RUST_LOG=info cargo test -- --nocapture
-          wasm-pack test --headless --chrome
+        cargo fmt -- --check
 
-      - name: Build
-        run: |
-          cd dcapal-optimizer-wasm
-          wasm-pack build
+        cargo clippy -- -D warnings
 
-      - name: Archive dcapal-optimizer-wasm pkg
-        uses: actions/upload-artifact@v4
-        with:
-          name: dcapal-optimizer-wasm-pkg
-          path: dcapal-optimizer-wasm/pkg
+        '
+    - name: Test
+      run: 'cd dcapal-optimizer-wasm
 
+        RUST_LOG=info cargo test -- --nocapture
+
+        wasm-pack test --headless --chrome
+
+        '
+    - name: Build
+      run: 'cd dcapal-optimizer-wasm
+
+        wasm-pack build
+
+        '
+    - name: Archive dcapal-optimizer-wasm pkg
+      uses: actions/upload-artifact@v4
+      with:
+        name: dcapal-optimizer-wasm-pkg
+        path: dcapal-optimizer-wasm/pkg
   frontend-check:
     runs-on: ubuntu-22.04
     needs: optimizer-build-test
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: ".nvmrc"
-          cache: "npm"
-          cache-dependency-path: dcapal-frontend/package-lock.json
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 20
+        cache: npm
+        cache-dependency-path: dcapal-frontend/package-lock.json
+    - name: Check formatting
+      run: 'cd dcapal-frontend
 
-      - name: Check formatting
-        run: |
-          cd dcapal-frontend
-          npm ci
-          npm run check
+        npm ci
 
+        npm run check
+
+        '
   frontend-build-test:
     runs-on: ubuntu-22.04
-    needs: [frontend-check, optimizer-build-test]
+    needs:
+    - frontend-check
+    - optimizer-build-test
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: ".nvmrc"
-          cache: "npm"
-          cache-dependency-path: dcapal-frontend/package-lock.json
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 20
+        cache: npm
+        cache-dependency-path: dcapal-frontend/package-lock.json
+    - name: Download dcapal-optimizer-wasm pkg
+      uses: actions/download-artifact@v4
+      with:
+        name: dcapal-optimizer-wasm-pkg
+        path: dcapal-optimizer-wasm/pkg
+    - name: Install dependencies
+      run: 'cd dcapal-frontend
 
-      - name: Download dcapal-optimizer-wasm pkg
-        uses: actions/download-artifact@v4
-        with:
-          name: dcapal-optimizer-wasm-pkg
-          path: dcapal-optimizer-wasm/pkg
+        npm ci
 
-      - name: Install dependencies
-        run: |
-          cd dcapal-frontend
-          npm ci
+        '
+    - name: Build
+      run: 'cd dcapal-frontend
 
-      - name: Build
-        run: |
-          cd dcapal-frontend
-          npm run build
+        npm run build
 
+        '
   frontend-e2e-tests:
     timeout-minutes: 60
     runs-on: ubuntu-latest
-    needs: [frontend-check, optimizer-build-test]
-    env:
-      POSTGRES_HOST: db
-      POSTGRES_PORT: 5432
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: your-super-secret-and-long-postgres-password
-      POSTGRES_DB: postgres
+    needs:
+    - frontend-check
+    - optimizer-build-test
     services:
       registry:
         image: registry:2
         ports:
-          - 5000:5000
+        - 5000:5000
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: ".nvmrc"
-          cache: "npm"
-          cache-dependency-path: dcapal-frontend/package-lock.json
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-        with:
-          driver-opts: network=host
-      - name: Cache Docker layers
-        uses: actions/cache@v4
-        with:
-          path: /tmp/.buildx-cache
-          key: ${{ runner.os }}-buildx-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-buildx-
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 20
+        cache: npm
+        cache-dependency-path: dcapal-frontend/package-lock.json
+    - name: Set up QEMU
+      uses: docker/setup-qemu-action@v3
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+      with:
+        driver-opts: network=host
+    - name: Cache Docker layers
+      uses: actions/cache@v4
+      with:
+        path: /tmp/.buildx-cache
+        key: ${{ runner.os }}-buildx-${{ github.sha }}
+        restore-keys: '${{ runner.os }}-buildx-
 
-      # Prebuild backend Docker image to leverage cached layers
-      - name: Build dcapal-backend image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: ./dcapal-backend/docker/Dockerfile
-          push: true
-          tags: localhost:5000/${{ env.DOCKER_REPO }}:latest
-          cache-from: type=local,src=/tmp/.buildx-cache
-          cache-to: type=local,dest=/tmp/.buildx-cache-new,mode=max
+          '
+    - name: Build dcapal-backend image
+      uses: docker/build-push-action@v6
+      with:
+        context: .
+        file: ./dcapal-backend/docker/Dockerfile
+        push: true
+        tags: localhost:5000/${{ env.DOCKER_REPO }}:latest
+        cache-from: type=local,src=/tmp/.buildx-cache
+        cache-to: type=local,dest=/tmp/.buildx-cache-new,mode=max
+    - name: Configure dcapal.yml
+      run: "cat > dcapal-backend/dcapal.yml << EOF\napp:\n  providers:\n    priceProvider: kraken\n  \
+        \  cwApiKey: CW_API_KEY\n    ipApiKey: IP_API_KEY\n\n  log:\n    level: dcapal_backend=info,tower_http=debug\n\
+        \    file: data/dcapal/dcapal.log\n    enableStdout: true\n\nserver:\n  web:\n    hostname: 0.0.0.0\n\
+        \    port: 8080\n  metrics:\n    hostname: 0.0.0.0\n    port: 9000\n  redis:\n    hostname: redis\n\
+        \    port: 6379\n    user: dcapal\n    password: dcapal\nEOF\n"
+    - name: Use local registry image
+      run: "cat > dcapal-backend/docker-compose.override.yml << EOF\nversion: \"3.9\"\nservices:\n  dcapal:\n\
+        \    image: localhost:5000/${DOCKER_REPO}:latest\nEOF\n"
+    - name: Run dcapal-backend
+      run: "cd dcapal-backend && \\\ndocker compose -f docker-compose.yml \\\n               -f ./docker/docker-compose.local.yml\
+        \ \\\n               -f docker-compose.override.yml \\\nup --no-build --wait\n"
+    - name: Download dcapal-optimizer-wasm pkg
+      uses: actions/download-artifact@v4
+      with:
+        name: dcapal-optimizer-wasm-pkg
+        path: dcapal-optimizer-wasm/pkg
+    - name: Install dependencies
+      run: cd dcapal-frontend && npm ci
+    - name: Install Playwright Browsers
+      run: cd dcapal-frontend && npx playwright install --with-deps
+    - name: Run Playwright tests
+      run: cd dcapal-frontend && npx playwright test
+    - name: Stop dcapal-backend
+      run: "cd dcapal-backend && \\\ndocker compose -f docker-compose.yml \\\n               -f ./docker/docker-compose.local.yml\
+        \ \\\n               -f docker-compose.override.yml \\\ndown\n"
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: playwright-report
+        path: dcapal-frontend/playwright-report/
+        retention-days: 30
+    - name: Move cache
+      run: 'rm -rf /tmp/.buildx-cache
 
-      - name: Use local registry image
-        run: |
-          cat > dcapal-backend/dcapal.env << EOF
-          POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
-          POSTGRES_HOST=${POSTGRES_HOST}
-          POSTGRES_USER=${POSTGRES_USER}
-          POSTGRES_DB=${POSTGRES_DB}
-          POSTGRES_PORT=${POSTGRES_PORT}
-          EOF
+        mv /tmp/.buildx-cache-new /tmp/.buildx-cache
 
-      - name: Configure dcapal.yml
-        run: |
-          cat > dcapal-backend/dcapal.yml << EOF
-          app:
-            providers:
-              priceProvider: kraken
-              cwApiKey: CW_API_KEY
-              ipApiKey: IP_API_KEY
-            auth:
-              jwtSecret: super-secret-jwt-token-with-at-least-32-characters-long
-
-            log:
-              level: dcapal_backend=info,tower_http=debug
-              file: data/dcapal/dcapal.log
-              enableStdout: true
-
-          server:
-            web:
-              hostname: 0.0.0.0
-              port: 8080
-            metrics:
-              hostname: 0.0.0.0
-              port: 9000
-            redis:
-              hostname: redis
-              port: 6379
-              user: dcapal
-              password: dcapal
-            postgres:
-              hostname: ${POSTGRES_HOST}
-              port: ${POSTGRES_PORT}
-              user: ${POSTGRES_USER}
-              password: ${POSTGRES_PASSWORD}
-              database: ${POSTGRES_DB}
-          EOF
-
-      - name: Use local registry image
-        run: |
-          cat > dcapal-backend/docker-compose.override.yml << EOF
-          services:
-            dcapal:
-              image: localhost:5000/${DOCKER_REPO}:latest
-              env_file: dcapal.env
-          EOF
-
-      - name: Install Supabase
-        run: |
-          make supabase-up
-
-      - name: Run dcapal-backend
-        run: |
-          cd dcapal-backend
-          if ! docker compose -f docker-compose.yml \
-                              -f ./docker/docker-compose.local.yml \
-                              -f docker-compose.override.yml \
-                              up --no-build --wait; then
-            echo "Docker Compose failed. Printing logs:"
-            docker compose logs
-            exit 1
-          fi
-
-      - name: Download dcapal-optimizer-wasm pkg
-        uses: actions/download-artifact@v4
-        with:
-          name: dcapal-optimizer-wasm-pkg
-          path: dcapal-optimizer-wasm/pkg
-
-      - name: Install dependencies
-        run: cd dcapal-frontend && npm ci
-
-      - name: Install Playwright Browsers
-        run: cd dcapal-frontend && npx playwright install --with-deps
-
-      - name: Run Playwright tests
-        run: cd dcapal-frontend && npx playwright test
-
-      - name: Stop dcapal-backend
-        run: |
-          cd dcapal-backend && \
-          docker compose -f docker-compose.yml \
-                         -f ./docker/docker-compose.local.yml \
-                         -f docker-compose.override.yml \
-          down
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: playwright-report
-          path: dcapal-frontend/playwright-report/
-          retention-days: 30
-
-      - # Temp fix: Docker cache layer
-        # https://github.com/docker/build-push-action/issues/252
-        # https://github.com/moby/buildkit/issues/1896
-        name: Move cache
-        run: |
-          rm -rf /tmp/.buildx-cache
-          mv /tmp/.buildx-cache-new /tmp/.buildx-cache
+        '
